@@ -1,0 +1,47 @@
+/* garden.css — page shell for MARROWFIELD. The game itself is drawn on
+   canvas; this file only centres the stage and sets the page palette. */
+
+:root {
+  --soil: #b4653a;
+  --sage: #7a9b5a;
+  --cream: #f6eedc;
+  --gold: #e8a93d;
+  --teal: #2f6f6a;
+  --plum: #3a2e3f;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--plum);
+  color: var(--cream);
+  font-family: Verdana, Geneva, sans-serif;
+}
+
+.stage {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+#garden {
+  width: min(1280px, 100%);
+  height: auto;
+  display: block;
+  border: 4px solid var(--gold);
+  border-radius: 12px;
+  background: var(--sage);
+  cursor: pointer;
+}
+
+.fallback {
+  max-width: 1280px;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: center;
+  opacity: 0.85;
+}
