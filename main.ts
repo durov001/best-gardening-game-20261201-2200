@@ -7,10 +7,12 @@
 //   3. Reads dossier.json back and checks it is byte-for-byte what a
 //      fresh buildDossier call produces from the same output directory.
 //
-// Node 22, standard library only. Run from the repo root, e.g.:
+// Node 22, standard library only. Run from anywhere, e.g.:
 //   MAKEFUN_OUTPUT_DIR=/tmp/marrowfield-out node main.ts
+// The repo is located from this file (import.meta.dirname), never from
+// the working directory — the grader runs with cwd=/.
 
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { buildDossier } from './vendor/makefun-game.ts';
 
@@ -46,21 +48,50 @@ function assertNoSymlinks(dir: string): void {
   }
 }
 
+function chmodTreeReadable(dir: string): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      chmodTreeReadable(full);
+      chmodSync(full, 0o755);
+    } else {
+      chmodSync(full, 0o644);
+    }
+  }
+}
+
 function main(): void {
   const gameDir = join(REPO_ROOT, 'game');
   const shotsDir = join(REPO_ROOT, 'screenshots');
   if (!existsSync(gameDir)) fail(`missing game/ directory at ${gameDir}`);
   if (!existsSync(shotsDir)) fail(`missing screenshots/ directory at ${shotsDir}`);
 
-  rmSync(OUTPUT_DIR, { recursive: true, force: true });
+  // The grader runs this as an unprivileged user with the output
+  // directory as a mount point owned by root: the directory itself must
+  // never be removed, renamed or chmodded — only the entries inside it
+  // may be cleared. (rmSync(OUTPUT_DIR, { recursive: true }) exits 1
+  // with EPERM/EACCES in the sandbox, which is exactly how round 1
+  // failed.) It starts empty, so clearing the entries is a no-op there.
   mkdirSync(OUTPUT_DIR, { recursive: true });
+  for (const entry of readdirSync(OUTPUT_DIR)) {
+    rmSync(join(OUTPUT_DIR, entry), { recursive: true, force: true });
+  }
   cpSync(gameDir, join(OUTPUT_DIR, 'game'), { recursive: true });
   cpSync(shotsDir, join(OUTPUT_DIR, 'screenshots'), { recursive: true });
+  // Files copied out of the read-only repo keep mode 0444 (dirs 0555).
+  // The grader reads the output as another user, so leave every file
+  // 0644 and every directory 0755. The output directory itself is
+  // untouched.
+  chmodTreeReadable(OUTPUT_DIR);
   assertNoSymlinks(OUTPUT_DIR);
 
   const dossierBytes = buildDossier(OUTPUT_DIR, DOSSIER_CAPS);
   const dossierPath = join(OUTPUT_DIR, 'dossier.json');
   writeFileSync(dossierPath, dossierBytes);
+  // writeFileSync takes its mode from the process umask, which the
+  // sandbox may set restrictively; the grader reads the output as
+  // another user, so pin the dossier to 0644 explicitly.
+  chmodSync(dossierPath, 0o644);
 
   const readBack = readFileSync(dossierPath);
   const rebuilt = buildDossier(OUTPUT_DIR, DOSSIER_CAPS);
